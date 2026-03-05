@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "529316355892",
+    "project_id": "genlib-2-201df",
+    "storage_bucket": "genlib-2-201df.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:529316355892:android:8525d7ce283a7e8cf10f61",
+        "android_client_info": {
+          "package_name": "gen.lib"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "529316355892-1hf46k7rm560ao1gjqpbojo0m0a93hjq.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAqztCWN8KeT_6v5gXLgstgwv5Rhi5LrC4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "529316355892-1hf46k7rm560ao1gjqpbojo0m0a93hjq.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
