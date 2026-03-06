@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:libraryqr/screens/admin_users_borrowed_books_screen.dart';
-import 'package:libraryqr/screens/admin_available_books_screen.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -23,21 +22,19 @@ class _AdminUsersListScreenState extends State<AdminUsersListScreen> {
       final userDoc = await FirebaseFirestore.instance.collection('users').doc(userId).get();
       return userDoc.data();
     } catch (e) {
-      debugPrint('Error fetching user data: $e');
       return null;
     }
   }
 
-  Future<void> _generateExcelStylePdf() async {
+  Future<void> _generateReport() async {
     final pdf = pw.Document();
-
     final lendingSnapshot = await FirebaseFirestore.instance
         .collection('lending_requests')
         .where('status', isEqualTo: 'approved')
         .orderBy('timestamp', descending: true)
         .get();
 
-    final rows = <List<String>>[];
+    final List<List<String>> rows = [];
     int serial = 1;
 
     for (final doc in lendingSnapshot.docs) {
@@ -48,113 +45,41 @@ class _AdminUsersListScreenState extends State<AdminUsersListScreen> {
       final formattedDate = "${timestamp.day}/${timestamp.month}/${timestamp.year}";
 
       final userDoc = await FirebaseFirestore.instance.collection('users').doc(userId).get();
-      final userData = userDoc.data() ?? {};
-      final userName = userData['name'] ?? 'Unknown';
-      final userEmail = userData['email'] ?? 'No Email';
-
       final bookDoc = await FirebaseFirestore.instance.collection('books').doc(bookId).get();
-      final bookData = bookDoc.data() ?? {};
-      final bookTitle = bookData['title'] ?? 'Unknown';
-      final author = bookData['author'] ?? 'Unknown';
 
+      final userName = userDoc.data()?['name'] ?? 'Unknown';
+      final bookTitle = bookDoc.data()?['title'] ?? 'Unknown';
       final amount = (data['penaltyAmount'] ?? 0).toDouble();
       final isPaid = data['isPaid'] == true;
-      final penalty = "${amount.toStringAsFixed(0)} (${isPaid ? 'Paid' : 'Unpaid'})";
-
 
       rows.add([
         serial.toString(),
         userName,
-        userEmail,
-        bookId,
         bookTitle,
-        author,
         formattedDate,
-        penalty,
+        "₹${amount.toStringAsFixed(0)} (${isPaid ? 'Paid' : 'Unpaid'})",
       ]);
-
       serial++;
     }
 
     pdf.addPage(
       pw.MultiPage(
-        pageFormat: PdfPageFormat.a4.landscape,
+        pageFormat: PdfPageFormat.a4,
         build: (context) => [
-          pw.Text("Library Lending & Penalty Report", style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
-          pw.SizedBox(height: 12),
+          pw.Header(level: 0, child: pw.Text("Gen-Lib Transaction Report", style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold))),
+          pw.SizedBox(height: 20),
           pw.Table.fromTextArray(
-            headers: [
-              'S no',
-              'User name',
-              'User mail',
-              'BookId',
-              'Book name',
-              'Author',
-              'Borrowed date',
-              'Penalty'
-            ],
+            headers: ['#', 'Student', 'Book', 'Date', 'Penalty Status'],
             data: rows,
-            headerStyle: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
-            cellStyle: pw.TextStyle(fontSize: 10),
-            headerDecoration: pw.BoxDecoration(color: PdfColors.grey300),
+            headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+            headerDecoration: const pw.BoxDecoration(color: PdfColors.blueGrey900),
             cellAlignment: pw.Alignment.centerLeft,
-            border: pw.TableBorder.all(color: PdfColors.grey600, width: 0.5),
           ),
         ],
       ),
     );
 
-    await Printing.layoutPdf(
-      format: PdfPageFormat.a4.landscape,
-      onLayout: (PdfPageFormat format) async => pdf.save(),
-    );
-  }
-
-  Future<List<Widget>> _buildUserCards(Set<String> userIds) async {
-    List<Widget> cards = [];
-
-    for (final userId in userIds) {
-      final userData = await _fetchUserData(userId);
-      if (userData == null) continue;
-
-      final name = (userData['name'] ?? '').toString();
-      final email = (userData['email'] ?? '').toString();
-
-      final matchesQuery = _searchQuery.isEmpty ||
-          name.toLowerCase().contains(_searchQuery) ||
-          email.toLowerCase().contains(_searchQuery);
-
-      if (matchesQuery) {
-        cards.add(
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4)],
-            ),
-            child: ListTile(
-              contentPadding: const EdgeInsets.all(16),
-              leading: const Icon(Icons.person, color: Colors.blueGrey),
-              title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text(email),
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => AdminUsersBorrowedBooksScreen(
-                      userId: userId,
-                      userName: name,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        );
-      }
-    }
-    return cards;
+    await Printing.layoutPdf(onLayout: (PdfPageFormat format) async => pdf.save());
   }
 
   @override
@@ -165,121 +90,132 @@ class _AdminUsersListScreenState extends State<AdminUsersListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return WillPopScope(
-      onWillPop: () async {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const AdminAvailableBooksScreen()),
-        );
-        return false;
-      },
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF3FAF8),
-        drawer: AdminAppDrawer(),
-        body: SafeArea(
-          child: Builder(
-            builder: (context) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Dad-style AppBar
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                  child: Row(
-                    children: [
-                      GestureDetector(
-                        onTap: () => Scaffold.of(context).openDrawer(),
-                        child: const Icon(Icons.chevron_right, size: 32, color: Color(0xFF00253A)),
+    return Scaffold(
+      backgroundColor: const Color(0xFFF3FAF8),
+      drawer: const AdminAppDrawer(),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: Builder(
+          builder: (context) => IconButton(
+            icon: const Icon(Icons.menu_open_rounded, color: Color(0xFF00253A), size: 28),
+            onPressed: () => Scaffold.of(context).openDrawer(),
+          ),
+        ),
+        title: const Text(
+          'User Directory',
+          style: TextStyle(color: Color(0xFF00253A), fontWeight: FontWeight.w900),
+        ),
+        centerTitle: true,
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))
+                ],
+              ),
+              child: TextField(
+                controller: _searchController,
+                decoration: const InputDecoration(
+                  hintText: "Search students by name...",
+                  prefixIcon: Icon(Icons.search_rounded, color: Color(0xFF00253A)),
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.symmetric(vertical: 15),
+                ),
+                onChanged: (val) => setState(() => _searchQuery = val.toLowerCase().trim()),
+              ),
+            ),
+          ),
+          Expanded(
+            child: StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance.collection('users').snapshots(),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator(color: Color(0xFF00253A)));
+                }
+
+                final users = snapshot.data?.docs.where((doc) {
+                  final data = doc.data() as Map<String, dynamic>;
+                  final name = (data['name'] ?? '').toString().toLowerCase();
+                  final email = (data['email'] ?? '').toString().toLowerCase();
+                  return name.contains(_searchQuery) || email.contains(_searchQuery);
+                }).toList() ?? [];
+
+                if (users.isEmpty) {
+                  return const Center(child: Text("No users found", style: TextStyle(color: Colors.grey)));
+                }
+
+                return ListView.builder(
+                  padding: const EdgeInsets.all(20),
+                  physics: const BouncingScrollPhysics(),
+                  itemCount: users.length,
+                  itemBuilder: (context, index) {
+                    final data = users[index].data() as Map<String, dynamic>;
+                    final name = data['name'] ?? 'Anonymous';
+                    final email = data['email'] ?? 'No email';
+                    final nob = data['nob'] ?? 0;
+
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Text(
-                          "Users List",
-                          style: TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF00253A),
+                      child: ListTile(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => AdminUsersBorrowedBooksScreen(userId: users[index].id, userName: name),
+                            ),
+                          );
+                        },
+                        contentPadding: const EdgeInsets.all(16),
+                        leading: CircleAvatar(
+                          radius: 25,
+                          backgroundColor: const Color(0xFF00253A).withOpacity(0.1),
+                          child: const Icon(Icons.person_rounded, color: Color(0xFF00253A)),
+                        ),
+                        title: Text(name, style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF00253A))),
+                        subtitle: Text(email, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                        trailing: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: nob > 0 ? Colors.orange.withOpacity(0.1) : Colors.green.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            "$nob Active",
+                            style: TextStyle(
+                              color: nob > 0 ? Colors.orange : Colors.green,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 11,
+                            ),
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-
-                // Search Bar
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      labelText: "Search by name or email",
-                      prefixIcon: const Icon(Icons.search),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    onChanged: (value) {
-                      setState(() {
-                        _searchQuery = value.toLowerCase().trim();
-                      });
-                    },
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
-                // User List
-                Expanded(
-                  child: StreamBuilder<QuerySnapshot>(
-                    stream: FirebaseFirestore.instance
-                        .collection('lending_requests')
-                        .where('status', isEqualTo: 'approved')
-                        .snapshots(),
-                    builder: (context, snapshot) {
-                      if (!snapshot.hasData || snapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
-
-                      final requests = snapshot.data!.docs;
-                      final Set<String> uniqueUserIds = requests.map((doc) => doc['userId'] as String).toSet();
-
-                      return FutureBuilder<List<Widget>>(
-                        future: _buildUserCards(uniqueUserIds),
-                        builder: (context, snapshot) {
-                          if (!snapshot.hasData) {
-                            return const Center(child: CircularProgressIndicator());
-                          }
-                          final cards = snapshot.data!;
-                          return cards.isEmpty
-                              ? const Center(child: Text("No matching users found."))
-                              : ListView(children: cards);
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ],
+                    );
+                  },
+                );
+              },
             ),
           ),
-        ),
-        floatingActionButton: FloatingActionButton.extended(
-          backgroundColor: const Color(0xFF00253A),
-          icon: const Icon(Icons.download, color: Colors.white),
-          label: const Text(
-            "Download PDF",
-            style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-              fontSize: 16,
-            ),
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          elevation: 2,
-          onPressed: () async {
-            await _generateExcelStylePdf();
-          },
-        ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _generateReport,
+        backgroundColor: const Color(0xFF00253A),
+        icon: const Icon(Icons.picture_as_pdf_rounded, color: Colors.white),
+        label: const Text("Export Report", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
     );
   }

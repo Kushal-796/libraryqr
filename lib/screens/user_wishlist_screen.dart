@@ -30,9 +30,11 @@ class _UserWishlistScreenState extends State<UserWishlistScreen> {
     final userDoc = await _firestore.collection('users').doc(userId).get();
     final data = userDoc.data();
     if (data != null && data.containsKey('wishlist')) {
-      setState(() {
-        wishlistBookIds = List<String>.from(data['wishlist']);
-      });
+      if (mounted) {
+        setState(() {
+          wishlistBookIds = List<String>.from(data['wishlist']);
+        });
+      }
     }
   }
 
@@ -55,183 +57,153 @@ class _UserWishlistScreenState extends State<UserWishlistScreen> {
       'wishlist': FieldValue.arrayRemove([bookId]),
     });
 
-    setState(() {
-      wishlistBookIds.remove(bookId);
-    });
+    if (mounted) {
+      setState(() {
+        wishlistBookIds.remove(bookId);
+      });
+    }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('❌ Removed from wishlist')),
+      SnackBar(
+        content: const Text('❌ Removed from wishlist'),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      onPopInvoked: (didPop) {
-        if (!didPop) {
-          Navigator.pushReplacementNamed(context, '/home');
-        }
-      },
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF3FAF8),
-        drawer: AppDrawer(onToggleTheme: () {}),
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          centerTitle: true,
-          leading: Builder(
-            builder: (context) => IconButton(
-              icon: const Icon(Icons.chevron_right, color: Color(0xFF00253A)),
-              onPressed: () {
-                Scaffold.of(context).openDrawer();
-              },
-            ),
-          ),
-          title: const Text(
-            'My Wishlist',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF00253A),
-            ),
-          ),
+    return Scaffold(
+      backgroundColor: const Color(0xFFF3FAF8),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF00253A)),
+          onPressed: () => Navigator.pushReplacementNamed(context, '/home'),
         ),
-        body: Padding(
-          padding: const EdgeInsets.all(16),
-          child: StreamBuilder<QuerySnapshot>(
-            stream: _wishlistBooksStream(),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                return const Center(child: Text('Your wishlist is empty.'));
-              }
-
-              final books = snapshot.data!.docs;
-
-              return GridView.builder(
-                itemCount: books.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
-                  childAspectRatio: 2 / 3,
+        title: const Text(
+          'My Wishlist',
+          style: TextStyle(color: Color(0xFF00253A), fontWeight: FontWeight.w900),
+        ),
+        centerTitle: true,
+      ),
+      body: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        child: StreamBuilder<QuerySnapshot>(
+          stream: _wishlistBooksStream(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator(color: Color(0xFF00253A)));
+            }
+            if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+              return Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.favorite_border_rounded, size: 80, color: Colors.grey[300]),
+                    const SizedBox(height: 16),
+                    const Text('Your wishlist is empty', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+                  ],
                 ),
-                itemBuilder: (context, index) {
-                  final book = books[index].data() as Map<String, dynamic>;
-                  final bookId = books[index].id;
-                  final title = book['title'] ?? 'Untitled';
-                  final author = book['author'] ?? 'Unknown';
-                  final imageUrl = book['imageUrl'] ?? '';
-                  final isAvailable = book['isAvailable'] ?? true;
+              );
+            }
 
-                  return GestureDetector(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => BookDetailScreen(
-                            bookId: bookId,
-                            title: title,
-                            author: author,
-                            isAvailable: isAvailable,
+            final books = snapshot.data!.docs;
+
+            return GridView.builder(
+              physics: const BouncingScrollPhysics(),
+              itemCount: books.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 16,
+                mainAxisSpacing: 20,
+                childAspectRatio: 0.62,
+              ),
+              itemBuilder: (context, index) {
+                final book = books[index].data() as Map<String, dynamic>;
+                final bookId = books[index].id;
+                final title = book['title'] ?? 'Untitled';
+                final author = book['author'] ?? 'Unknown';
+                final imageUrl = book['imageUrl'] ?? '';
+                final isAvailable = book['isAvailable'] ?? true;
+
+                return GestureDetector(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => BookDetailScreen(
+                          bookId: bookId,
+                          title: title,
+                          author: author,
+                          isAvailable: isAvailable,
+                        ),
+                      ),
+                    );
+                  },
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 8, offset: const Offset(0, 4))
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                            child: imageUrl.isNotEmpty
+                                ? Image.network(imageUrl, fit: BoxFit.cover)
+                                : Container(color: Colors.grey[200], child: const Icon(Icons.book, size: 40, color: Colors.grey)),
                           ),
                         ),
-                      );
-                    },
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Colors.black12,
-                            blurRadius: 6,
-                            offset: Offset(0, 3),
-                          )
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                              child: imageUrl.isNotEmpty
-                                  ? Image.network(
-                                imageUrl,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) => const Center(
-                                  child: Icon(Icons.book, size: 40, color: Colors.grey),
-                                ),
-                                loadingBuilder: (context, child, progress) {
-                                  return progress == null
-                                      ? child
-                                      : const Center(child: CircularProgressIndicator());
-                                },
-                              )
-                                  : Container(
-                                color: Colors.grey[300],
-                                child: const Center(child: Icon(Icons.book, size: 40, color: Colors.grey)),
+                        Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: Color(0xFF00253A)),
                               ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
-                                    color: Color(0xFF00253A),
+                              const SizedBox(height: 2),
+                              Text(
+                                author,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12, color: Colors.black54, fontWeight: FontWeight.w500),
+                              ),
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                width: double.infinity,
+                                height: 35,
+                                child: OutlinedButton(
+                                  onPressed: () => _removeFromWishlist(bookId),
+                                  style: OutlinedButton.styleFrom(
+                                    side: const BorderSide(color: Colors.redAccent),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                    padding: EdgeInsets.zero,
                                   ),
+                                  child: const Text('Remove', style: TextStyle(color: Colors.redAccent, fontSize: 12, fontWeight: FontWeight.bold)),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  author,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12, color: Colors.black54),
-                                ),
-                                const SizedBox(height: 8),
-                                SizedBox(
-                                  width: double.infinity,
-                                  height: 36,
-                                  child: ElevatedButton.icon(
-                                    onPressed: () => _removeFromWishlist(bookId),
-                                    icon: const Icon(Icons.remove_circle_outline, size: 18, color: Colors.white),
-                                    label: const Text(
-                                      'Remove',
-                                      style: TextStyle(color: Colors.white),
-                                    ),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF00253A),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                                      textStyle: const TextStyle(fontSize: 13),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  );
-                },
-              );
-            },
-          ),
+                  ),
+                );
+              },
+            );
+          },
         ),
       ),
     );

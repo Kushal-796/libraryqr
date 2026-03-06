@@ -1,265 +1,202 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:libraryqr/widgets/admin_app_drawer.dart';
-import 'admin_available_books_screen.dart'; // ✅ For back navigation
 
 class AdminReturnRequestsScreen extends StatelessWidget {
   const AdminReturnRequestsScreen({super.key});
 
-  Future<Map<String, dynamic>> _fetchDetails(
-      String userId, String bookId, Map<String, dynamic> requestData) async {
-    String userName = 'Unknown';
-    String bookTitle = 'Unknown';
-    bool canApprove = true;
+  Future<Map<String, dynamic>> _fetchDetails(String userId, String bookId, Map<String, dynamic> requestData) async {
+    final userDoc = await FirebaseFirestore.instance.collection('users').doc(userId).get();
+    final bookDoc = await FirebaseFirestore.instance.collection('books').doc(bookId).get();
 
-    try {
-      final userDoc = await FirebaseFirestore.instance.collection('users').doc(userId).get();
-      if (userDoc.exists) {
-        userName = userDoc.data()?['name'] ?? 'Unknown';
-      }
-
-      final bookDoc = await FirebaseFirestore.instance.collection('books').doc(bookId).get();
-      if (bookDoc.exists) {
-        bookTitle = bookDoc.data()?['title'] ?? 'Unknown';
-      }
-
-      final isPaid = requestData['isPaid'] == true;
-      final amount = (requestData['penaltyAmount'] ?? 0).toDouble();
-      if (!isPaid && amount > 0) canApprove = false;
-
-    } catch (e) {
-      debugPrint("🔥 Error in _fetchDetails: $e");
-    }
+    final isPaid = requestData['isPaid'] == true;
+    final amount = (requestData['penaltyAmount'] ?? 0).toDouble();
+    bool canApprove = isPaid || amount == 0;
 
     return {
-      'userName': userName,
-      'bookTitle': bookTitle,
+      'userName': userDoc.data()?['name'] ?? 'Unknown',
+      'bookTitle': bookDoc.data()?['title'] ?? 'Unknown',
       'canApprove': canApprove,
     };
   }
 
-  Future<void> _processReturnRequest(
-      BuildContext context,
-      String lendingRequestId,
-      String bookId,
-      bool approve) async {
+  Future<void> _processReturn(BuildContext context, String requestId, String bookId, bool approve) async {
     final firestore = FirebaseFirestore.instance;
-    final lendingRef = firestore.collection('lending_requests').doc(lendingRequestId);
-    final bookRef = firestore.collection('books').doc(bookId);
-
     try {
       if (approve) {
         await firestore.runTransaction((txn) async {
+          final bookRef = firestore.collection('books').doc(bookId);
+          final requestRef = firestore.collection('lending_requests').doc(requestId);
+          
           final bookSnap = await txn.get(bookRef);
-          final requestSnap = await txn.get(lendingRef);
-          if (!bookSnap.exists || !requestSnap.exists) throw Exception('Book or request not found');
-
-          final currentCount = bookSnap.get('count') ?? 0;
+          final requestSnap = await txn.get(requestRef);
           final userId = requestSnap.get('userId');
-          final now = Timestamp.now();
           final userRef = firestore.collection('users').doc(userId);
-          final userSnap = await txn.get(userRef);
-
-          txn.update(bookRef, {
-            'count': currentCount + 1,
-            'isAvailable': true,
-          });
-
-          txn.update(lendingRef, {
+          
+          txn.update(bookRef, {'count': FieldValue.increment(1), 'isAvailable': true});
+          txn.update(requestRef, {
             'isReturned': true,
             'isReturnRequest': false,
             'returnRequestStatus': 'approved',
-            'processedAt': now,
-            'isPaid': true,
+            'processedAt': Timestamp.now(),
           });
+          txn.update(userRef, {'nob': FieldValue.increment(-1)});
 
-          if (userSnap.exists) {
-            int currentNob = userSnap.data()?['nob'] ?? 0;
-            if (currentNob > 0) {
-              txn.update(userRef, {'nob': currentNob - 1});
-            }
-          }
-
-          final bookTitle = bookSnap.get('title') ?? 'a book';
-
-          await firestore.collection('alerts').add({
+          transactionSet(txn, firestore.collection('alerts').doc(), {
             'userId': userId,
-            'bookId': bookId,
+            'message': '✅ Your return for "${bookSnap.get('title')}" has been processed.',
+            'timestamp': Timestamp.now(),
             'isRead': false,
-            'timestamp': now,
-            'message': '✅ Your return request for "$bookTitle" has been approved!',
           });
         });
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Return approved ✅")),
-        );
       } else {
-        final requestSnap = await lendingRef.get();
-        final userId = requestSnap.get('userId');
-        final bookSnap = await bookRef.get();
-        final bookTitle = bookSnap.get('title') ?? 'a book';
-        final now = Timestamp.now();
-
-        await lendingRef.update({
+        await firestore.collection('lending_requests').doc(requestId).update({
           'isReturnRequest': false,
           'returnRequestStatus': 'rejected',
-          'processedAt': now,
         });
-
-        await firestore.collection('alerts').add({
-          'userId': userId,
-          'bookId': bookId,
-          'isRead': false,
-          'timestamp': now,
-          'message': '❌ Your return request for "$bookTitle" was rejected.',
-        });
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Return request rejected ❌")),
-        );
       }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(approve ? "Return Processed" : "Return Rejected")));
     } catch (e) {
-      debugPrint("❌ Error processing return: $e");
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Failed: $e")));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Error: $e")));
     }
+  }
+
+  // Helper for transaction sets if needed, but txn.set is fine
+  void transactionSet(Transaction txn, DocumentReference ref, Map<String, dynamic> data) {
+    txn.set(ref, data);
   }
 
   @override
   Widget build(BuildContext context) {
-    return WillPopScope(
-      onWillPop: () async {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const AdminAvailableBooksScreen()),
-        );
-        return false;
-      },
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF3FAF8),
-        drawer: const AdminAppDrawer(),
-        body: SafeArea(
-          child: Builder(
-            builder: (context) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Dad’s AppBar style
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                  child: Row(
-                    children: [
-                      GestureDetector(
-                        onTap: () => Scaffold.of(context).openDrawer(),
-                        child: const Icon(Icons.chevron_right, size: 32, color: Color(0xFF00253A)),
-                      ),
-                      const Expanded(
-                        child: Text(
-                          "Return Requests",
-                          style: TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF00253A),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 44),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
+    return Scaffold(
+      backgroundColor: const Color(0xFFF3FAF8),
+      drawer: const AdminAppDrawer(),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: Builder(
+          builder: (context) => IconButton(
+            icon: const Icon(Icons.menu_open_rounded, color: Color(0xFF00253A), size: 28),
+            onPressed: () => Scaffold.of(context).openDrawer(),
+          ),
+        ),
+        title: const Text('Return Desk', style: TextStyle(color: Color(0xFF00253A), fontWeight: FontWeight.w900)),
+        centerTitle: true,
+      ),
+      body: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance
+            .collection('lending_requests')
+            .where('isReturnRequest', isEqualTo: true)
+            .where('returnRequestStatus', isEqualTo: 'pending')
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator(color: Color(0xFF00253A)));
+          }
 
-                // Requests List
-                Expanded(
-                  child: StreamBuilder<QuerySnapshot>(
-                    stream: FirebaseFirestore.instance
-                        .collection('lending_requests')
-                        .where('isReturnRequest', isEqualTo: true)
-                        .where('returnRequestStatus', isEqualTo: 'pending')
-                        .snapshots(),
-                    builder: (context, snapshot) {
-                      if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                        return const Center(child: Text("No return requests."));
-                      }
+          final requests = snapshot.data?.docs ?? [];
 
-                      final requests = snapshot.data!.docs;
+          if (requests.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.assignment_turned_in_rounded, size: 80, color: Colors.grey[300]),
+                  const SizedBox(height: 16),
+                  const Text('No return requests pending', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+                ],
+              ),
+            );
+          }
 
-                      return ListView.builder(
-                        itemCount: requests.length,
-                        itemBuilder: (context, index) {
-                          final doc = requests[index];
-                          final data = doc.data() as Map<String, dynamic>;
-                          final requestId = doc.id;
-                          final bookId = data['bookId'];
-                          final userId = data['userId'];
+          return ListView.builder(
+            padding: const EdgeInsets.all(20),
+            physics: const BouncingScrollPhysics(),
+            itemCount: requests.length,
+            itemBuilder: (context, index) {
+              final doc = requests[index];
+              final data = doc.data() as Map<String, dynamic>;
+              
+              return FutureBuilder<Map<String, dynamic>>(
+                future: _fetchDetails(data['userId'], data['bookId'], data),
+                builder: (context, detailsSnap) {
+                  if (!detailsSnap.hasData) return const SizedBox(height: 100);
+                  
+                  final details = detailsSnap.data!;
+                  final canApprove = details['canApprove'];
 
-                          return FutureBuilder<Map<String, dynamic>>(
-                            future: _fetchDetails(userId, bookId, data),
-                            builder: (context, snapshot) {
-                              if (!snapshot.hasData) {
-                                return const ListTile(title: Text("Loading..."));
-                              }
-
-                              final details = snapshot.data!;
-                              final userName = details['userName'];
-                              final bookTitle = details['bookTitle'];
-                              final canApprove = details['canApprove'];
-
-                              return Container(
-                                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(16),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: Colors.black12,
-                                      blurRadius: 4,
-                                      offset: Offset(0, 2),
-                                    ),
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))
+                      ],
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(color: Colors.blueAccent.withOpacity(0.1), shape: BoxShape.circle),
+                                child: const Icon(Icons.assignment_return_rounded, color: Colors.blueAccent),
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(details['bookTitle'], style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Color(0xFF00253A))),
+                                    Text("From: ${details['userName']}", style: const TextStyle(fontSize: 13, color: Colors.black54)),
                                   ],
                                 ),
-                                child: ListTile(
-                                  contentPadding:
-                                  const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                  leading: const Icon(Icons.assignment_return, color: Colors.blueGrey),
-                                  title: Text(
-                                    'User: $userName',
-                                    style: const TextStyle(fontWeight: FontWeight.bold),
-                                  ),
-                                  subtitle: Text('Book: $bookTitle'),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
+                              ),
+                            ],
+                          ),
+                          const Divider(height: 24),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              if (!canApprove)
+                                const Expanded(
+                                  child: Row(
                                     children: [
-                                      Tooltip(
-                                        message: canApprove ? 'Approve return' : 'Blocked: unpaid penalty',
-                                        child: IconButton(
-                                          icon: Icon(Icons.check,
-                                              color: canApprove ? Colors.green : Colors.grey),
-                                          onPressed: canApprove
-                                              ? () => _processReturnRequest(
-                                              context, requestId, bookId, true)
-                                              : null,
-                                        ),
-                                      ),
-                                      IconButton(
-                                        icon: const Icon(Icons.close, color: Colors.red),
-                                        onPressed: () => _processReturnRequest(
-                                            context, requestId, bookId, false),
-                                      ),
+                                      Icon(Icons.error_outline_rounded, size: 14, color: Colors.redAccent),
+                                      SizedBox(width: 4),
+                                      Text("Unpaid fine", style: TextStyle(color: Colors.redAccent, fontSize: 11, fontWeight: FontWeight.bold)),
                                     ],
                                   ),
                                 ),
-                              );
-                            },
-                          );
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+                              TextButton(
+                                onPressed: () => _processReturn(context, doc.id, data['bookId'], false),
+                                child: const Text("Reject", style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+                              ),
+                              const SizedBox(width: 8),
+                              ElevatedButton(
+                                onPressed: canApprove ? () => _processReturn(context, doc.id, data['bookId'], true) : null,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF00253A),
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                                child: const Text("Confirm Return"),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          );
+        },
       ),
     );
   }

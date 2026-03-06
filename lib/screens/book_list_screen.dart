@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:libraryqr/screens/book_detail_screen.dart';
 import 'package:libraryqr/widgets/app_drawer.dart';
-import '../widgets/notification_bell.dart';
 
 class BookListScreen extends StatefulWidget {
   const BookListScreen({super.key});
@@ -12,22 +11,17 @@ class BookListScreen extends StatefulWidget {
 }
 
 class _BookListScreenState extends State<BookListScreen> {
-  late Stream<QuerySnapshot> booksStream;
-  String? selectedGenre;
   final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
-    _resetBookStream();
-    _searchController.addListener(() => setState(() {}));
-  }
-
-  void _resetBookStream() {
-    booksStream = FirebaseFirestore.instance
-        .collection('books')
-        .where('isAvailable', isEqualTo: true)
-        .snapshots();
+    _searchController.addListener(() {
+      setState(() {
+        _searchQuery = _searchController.text.toLowerCase();
+      });
+    });
   }
 
   @override
@@ -38,210 +32,182 @@ class _BookListScreenState extends State<BookListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      onPopInvoked: (didPop) {
-        if (!didPop) {
-          Navigator.pushReplacementNamed(context, '/home');
-        }
-      },
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF3FAF8),
-        appBar: AppBar(
-          backgroundColor: const Color(0xFFF3FAF8),
-          elevation: 0,
-          leading: Builder(
-            builder: (context) => IconButton(
-              icon: const Icon(Icons.chevron_right, color: Color(0xFF00253A), size: 32),
-              onPressed: () => Scaffold.of(context).openDrawer(),
+    return Scaffold(
+      backgroundColor: const Color(0xFFF3FAF8),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF00253A)),
+          onPressed: () => Navigator.pushReplacementNamed(context, '/home'),
+        ),
+        title: const Text(
+          'Library Collection',
+          style: TextStyle(color: Color(0xFF00253A), fontWeight: FontWeight.w900),
+        ),
+        centerTitle: true,
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))
+                ],
+              ),
+              child: TextField(
+                controller: _searchController,
+                decoration: InputDecoration(
+                  hintText: 'Search by title, author, or ISBN...',
+                  prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF00253A)),
+                  suffixIcon: _searchQuery.isNotEmpty 
+                    ? IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => _searchController.clear())
+                    : null,
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 15),
+                ),
+              ),
             ),
           ),
-          title: const Text(
-            'Available Books',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF00253A),
-            ),
-          ),
-          centerTitle: true,
-          actions: [
-            NotificationBell(
-              onTap: () {
-                Navigator.pushNamed(context, '/alerts');
+          Expanded(
+            child: StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance
+                  .collection('books')
+                  .where('isAvailable', isEqualTo: true)
+                  .snapshots(),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator(color: Color(0xFF00253A)));
+                }
+
+                if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                  return _buildEmptyState("No books available right now.");
+                }
+
+                final books = snapshot.data!.docs.where((doc) {
+                  final data = doc.data() as Map<String, dynamic>;
+                  final title = (data['title'] ?? '').toString().toLowerCase();
+                  final author = (data['author'] ?? '').toString().toLowerCase();
+                  return title.contains(_searchQuery) || author.contains(_searchQuery);
+                }).toList();
+
+                if (books.isEmpty) {
+                  return _buildEmptyState("No matching books found.");
+                }
+
+                return GridView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  physics: const BouncingScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 20,
+                    crossAxisSpacing: 16,
+                    childAspectRatio: 0.65,
+                  ),
+                  itemCount: books.length,
+                  itemBuilder: (context, index) {
+                    final data = books[index].data() as Map<String, dynamic>;
+                    return _buildBookItem(books[index].id, data);
+                  },
+                );
               },
             ),
-          ],
-        ),
-        drawer: AppDrawer(onToggleTheme: () {}),
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // ✅ Search Field
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.grey.withOpacity(0.1),
-                        spreadRadius: 1,
-                        blurRadius: 5,
-                      )
-                    ],
-                  ),
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: const InputDecoration(
-                      hintText: 'Search by title or author...',
-                      prefixIcon: Icon(Icons.search),
-                      border: InputBorder.none,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Available Books',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF00253A),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: StreamBuilder<QuerySnapshot>(
-                    stream: booksStream,
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
+          ),
+        ],
+      ),
+    );
+  }
 
-                      if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                        return const Center(child: Text("No books available right now."));
-                      }
+  Widget _buildEmptyState(String message) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.auto_stories_rounded, size: 60, color: Colors.grey[300]),
+          const SizedBox(height: 16),
+          Text(message, style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.w500)),
+        ],
+      ),
+    );
+  }
 
-                      final query = _searchController.text.trim().toLowerCase();
-                      final books = snapshot.data!.docs.where((doc) {
-                        final data = doc.data() as Map<String, dynamic>;
-                        final title = (data['title'] ?? '').toString().toLowerCase();
-                        final author = (data['author'] ?? '').toString().toLowerCase();
-                        return title.contains(query) || author.contains(query);
-                      }).toList();
+  Widget _buildBookItem(String id, Map<String, dynamic> data) {
+    final title = data['title'] ?? 'Untitled';
+    final author = data['author'] ?? 'Unknown';
+    final imageUrl = data['imageUrl'] as String?;
 
-                      if (books.isEmpty) {
-                        return const Center(child: Text("No matching books found."));
-                      }
-
-                      return GridView.builder(
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          mainAxisSpacing: 16,
-                          crossAxisSpacing: 16,
-                          childAspectRatio: 2 / 3,
-                        ),
-                        itemCount: books.length,
-                        itemBuilder: (context, index) {
-                          final book = books[index].data() as Map<String, dynamic>;
-                          final bookId = books[index].id;
-                          final title = book['title'] ?? 'Untitled';
-                          final author = book['author'] ?? 'Unknown';
-                          final isAvailable = book['isAvailable'] ?? false;
-                          final imageUrl = book['imageUrl'] ?? '';
-
-                          return GestureDetector(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => BookDetailScreen(
-                                    bookId: bookId,
-                                    title: title,
-                                    author: author,
-                                    isAvailable: isAvailable,
-                                  ),
-                                ),
-                              );
-                            },
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.05),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: ClipRRect(
-                                      borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                                      child: imageUrl.isNotEmpty
-                                          ? Image.network(
-                                        imageUrl,
-                                        width: double.infinity,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (context, error, stackTrace) =>
-                                        const Icon(Icons.book, size: 40, color: Colors.grey),
-                                        loadingBuilder: (context, child, loadingProgress) {
-                                          return loadingProgress == null
-                                              ? child
-                                              : const Center(child: CircularProgressIndicator());
-                                        },
-                                      )
-                                          : Container(
-                                        color: Colors.grey[300],
-                                        child: const Center(
-                                            child: Icon(Icons.book, size: 40, color: Colors.grey)),
-                                      ),
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.all(8.0),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 14,
-                                            color: Color(0xFF00253A),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          author,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(fontSize: 12, color: Colors.black54),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ],
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => BookDetailScreen(
+              bookId: id,
+              title: title,
+              author: author,
+              isAvailable: true,
             ),
           ),
+        );
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 8, offset: const Offset(0, 4))
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Stack(
+                children: [
+                  ClipRRect(
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                    child: imageUrl != null && imageUrl.isNotEmpty
+                        ? Image.network(imageUrl, width: double.infinity, fit: BoxFit.cover)
+                        : Container(color: Colors.grey[200], child: const Center(child: Icon(Icons.book_rounded, color: Colors.grey))),
+                  ),
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(color: Colors.white.withOpacity(0.9), shape: BoxShape.circle),
+                      child: const Icon(Icons.favorite_border_rounded, size: 18, color: Color(0xFF00253A)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: Color(0xFF00253A)),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    author,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: Colors.black54, fontWeight: FontWeight.w500),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

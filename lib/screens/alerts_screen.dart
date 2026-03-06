@@ -44,26 +44,31 @@ class _AlertsScreenState extends State<AlertsScreen> {
 
   Future<void> _deleteSelected() async {
     final batch = FirebaseFirestore.instance.batch();
-
     for (final id in selectedIds) {
       final ref = FirebaseFirestore.instance.collection('alerts').doc(id);
       batch.delete(ref);
     }
-
     await batch.commit();
-
     setState(() {
       selectedIds.clear();
       isSelectionMode = false;
     });
+    _showSnackBar("Deleted selected alerts");
+  }
 
+  void _showSnackBar(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Deleted selected alerts")),
+      SnackBar(
+        content: Text(msg),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        backgroundColor: const Color(0xFF00253A),
+      ),
     );
   }
 
   Future<void> _markAsRead(DocumentSnapshot doc) async {
-    if (!(doc['isRead'] == true)) {
+    if (doc.exists && doc['isRead'] == false) {
       await doc.reference.update({'isRead': true});
     }
   }
@@ -75,141 +80,161 @@ class _AlertsScreenState extends State<AlertsScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        centerTitle: true,
         leading: IconButton(
-          icon: const Icon(Icons.chevron_left, color: Color(0xFF00253A)),
-          onPressed: () => Navigator.pop(context),
+          icon: Icon(
+            isSelectionMode ? Icons.close_rounded : Icons.arrow_back_ios_new_rounded,
+            color: const Color(0xFF00253A),
+          ),
+          onPressed: () {
+            if (isSelectionMode) {
+              setState(() {
+                selectedIds.clear();
+                isSelectionMode = false;
+              });
+            } else {
+              Navigator.pop(context);
+            }
+          },
         ),
         title: Text(
-          isSelectionMode ? "${selectedIds.length} selected" : "Notifications",
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 24,
-            color: Color(0xFF00253A),
-          ),
+          isSelectionMode ? "${selectedIds.length} Selected" : "Notifications",
+          style: const TextStyle(color: Color(0xFF00253A), fontWeight: FontWeight.w900),
         ),
+        centerTitle: true,
         actions: isSelectionMode
             ? [
-          IconButton(
-            icon: const Icon(Icons.select_all, color: Color(0xFF00253A)),
-            onPressed: () {
-              FirebaseFirestore.instance
-                  .collection('alerts')
-                  .where('userId', isEqualTo: userId)
-                  .get()
-                  .then((snapshot) => _selectAll(snapshot.docs));
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete, color: Colors.red),
-            onPressed: _deleteSelected,
-          ),
-        ]
+                IconButton(
+                  icon: const Icon(Icons.select_all_rounded, color: Color(0xFF00253A)),
+                  onPressed: () {
+                    FirebaseFirestore.instance
+                        .collection('alerts')
+                        .where('userId', isEqualTo: userId)
+                        .get()
+                        .then((snapshot) => _selectAll(snapshot.docs));
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_sweep_rounded, color: Colors.redAccent),
+                  onPressed: _deleteSelected,
+                ),
+              ]
             : [],
       ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-          child: StreamBuilder<QuerySnapshot>(
-            stream: _getAlertsStream(),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData) {
-                return const Center(child: CircularProgressIndicator());
+      body: StreamBuilder<QuerySnapshot>(
+        stream: _getAlertsStream(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator(color: Color(0xFF00253A)));
+          }
+
+          final alerts = snapshot.data?.docs ?? [];
+
+          if (alerts.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.notifications_none_rounded, size: 80, color: Colors.grey[300]),
+                  const SizedBox(height: 16),
+                  const Text('No notifications yet', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+                ],
+              ),
+            );
+          }
+
+          return ListView.builder(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            physics: const BouncingScrollPhysics(),
+            itemCount: alerts.length,
+            itemBuilder: (context, index) {
+              final alert = alerts[index];
+              final docId = alert.id;
+              final data = alert.data() as Map<String, dynamic>;
+              final message = data['message'] ?? '';
+              final timestamp = (data['timestamp'] as Timestamp?)?.toDate();
+              final formattedDate = timestamp != null
+                  ? DateFormat('MMM d, h:mm a').format(timestamp)
+                  : 'Just now';
+              final isRead = data['isRead'] == true;
+              final isSelected = selectedIds.contains(docId);
+
+              if (!isRead && !isSelectionMode) {
+                _markAsRead(alert);
               }
 
-              final alerts = snapshot.data!.docs;
-
-              if (alerts.isEmpty) {
-                return Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(Icons.notifications_off, size: 60, color: Color(0xFF00253A)),
-                      SizedBox(height: 12),
-                      Text(
-                        'No new alerts!',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF00253A),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }
-
-              return ListView.builder(
+              return Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                itemCount: alerts.length,
-                itemBuilder: (context, index) {
-                  final alert = alerts[index];
-                  final docId = alert.id;
-                  final message = alert['message'];
-                  final timestamp = (alert['timestamp'] as Timestamp?)?.toDate();
-                  final formattedDate = timestamp != null
-                      ? DateFormat.yMMMd().add_jm().format(timestamp)
-                      : 'Unknown time';
-                  final isRead = alert['isRead'] == true;
-                  final isSelected = selectedIds.contains(docId);
-
-                  _markAsRead(alert);
-
-                  return GestureDetector(
-                    onLongPress: () => _toggleSelection(docId),
-                    onTap: () {
-                      if (isSelectionMode) {
-                        _toggleSelection(docId);
-                      }
-                    },
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(vertical: 8),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? Colors.blue.shade100
-                            : isRead
-                            ? Colors.white
-                            : Colors.blue.shade50,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Colors.black12,
-                            blurRadius: 4,
-                            offset: Offset(0, 2),
-                          )
-                        ],
+                child: InkWell(
+                  onLongPress: () => _toggleSelection(docId),
+                  onTap: () {
+                    if (isSelectionMode) {
+                      _toggleSelection(docId);
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(20),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: isSelected ? Colors.indigo.withOpacity(0.05) : Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: isSelected ? const Color(0xFF00253A) : (isRead ? Colors.transparent : Colors.blueAccent.withOpacity(0.3)),
+                        width: 1.5,
                       ),
-                      child: ListTile(
-                        leading: const Icon(Icons.notifications_active_rounded, color: Colors.indigo),
-                        title: Text(
-                          message,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 16,
-                            color: Color(0xFF00253A),
-                          ),
-                        ),
-                        subtitle: Text(
-                          formattedDate,
-                          style: const TextStyle(
-                            color: Colors.grey,
-                            fontSize: 13,
-                          ),
-                        ),
-                        trailing: isSelectionMode
-                            ? Icon(
-                          isSelected ? Icons.check_circle : Icons.radio_button_unchecked,
-                          color: isSelected ? Colors.green : Colors.grey,
-                        )
-                            : null,
-                      ),
+                      boxShadow: [
+                        BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))
+                      ],
                     ),
-                  );
-                },
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: isRead ? Colors.grey[100] : Colors.blueAccent.withOpacity(0.1),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            isRead ? Icons.notifications_none_rounded : Icons.notifications_active_rounded,
+                            color: isRead ? Colors.grey : Colors.blueAccent,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                message,
+                                style: TextStyle(
+                                  fontWeight: isRead ? FontWeight.w500 : FontWeight.bold,
+                                  fontSize: 15,
+                                  color: const Color(0xFF00253A),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                formattedDate,
+                                style: const TextStyle(color: Colors.grey, fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (isSelectionMode)
+                          Icon(
+                            isSelected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                            color: isSelected ? const Color(0xFF00253A) : Colors.grey[300],
+                          )
+                        else if (!isRead)
+                          const CircleAvatar(radius: 4, backgroundColor: Colors.blueAccent),
+                      ],
+                    ),
+                  ),
+                ),
               );
             },
-          ),
-        ),
+          );
+        },
       ),
     );
   }

@@ -12,7 +12,7 @@ class QRScannerScreen extends StatefulWidget {
 }
 
 class _QRScannerScreenState extends State<QRScannerScreen>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with SingleTickerProviderStateMixin {
   final MobileScannerController _controller = MobileScannerController();
   bool _isProcessing = false;
   late AnimationController _animationController;
@@ -20,36 +20,24 @@ class _QRScannerScreenState extends State<QRScannerScreen>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-
     _animationController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 2),
     )..repeat(reverse: true);
-
-    _controller.start(); // Ensure scanner starts on load
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _animationController.dispose();
     _controller.dispose();
     super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && !_isProcessing) {
-      _controller.start(); // Resume scanning when returning from minimized
-    }
   }
 
   Future<void> _handleQRCode(String bookId) async {
     if (_isProcessing) return;
 
     setState(() => _isProcessing = true);
-    _controller.stop(); // Stop scanning after detection
+    _controller.stop();
 
     try {
       final snapshot = await FirebaseFirestore.instance
@@ -63,165 +51,231 @@ class _QRScannerScreenState extends State<QRScannerScreen>
       if (snapshot.docs.isNotEmpty) {
         final doc = snapshot.docs.first;
         final bookData = doc.data();
-        final title = bookData['title'] ?? 'Untitled';
-        final author = bookData['author'] ?? 'Unknown Author';
-        final isAvailable = bookData['isAvailable'];
-
-        // 👇 Wait for Book Detail to complete
-        await Navigator.push(
+        
+        Navigator.push(
           context,
           MaterialPageRoute(
             builder: (_) => BookDetailScreen(
-              bookId: bookId,
-              title: title,
-              author: author,
-              isAvailable: isAvailable,
+              bookId: doc.id,
+              title: bookData['title'] ?? 'Untitled',
+              author: bookData['author'] ?? 'Unknown',
+              isAvailable: bookData['isAvailable'] ?? true,
             ),
           ),
-        );
-
-        // 👇 Restart scanner when back
-        if (mounted) _controller.start();
+        ).then((_) => _controller.start());
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("🚫 Book not found. Please try again."),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-        _controller.start(); // Resume scan if book not found
+        _showError("Book not found in our catalog.");
+        _controller.start();
       }
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("❌ Error: $e"),
-          backgroundColor: Colors.red,
-        ),
-      );
-      _controller.start(); // Resume scan on error
+      _showError("Scan error: $e");
+      _controller.start();
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      onPopInvoked: (didPop) {
-        if (!didPop) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const UserHomeScreen()),
-          );
-        }
-      },
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF3FAF8),
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF00253A),
-          title: const Text('QR Scanner', style: TextStyle(color: Colors.white)),
-          iconTheme: const IconThemeData(color: Colors.white),
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () {
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(builder: (_) => const UserHomeScreen()),
-              );
-            },
-          ),
-        ),
-        body: Stack(
-          children: [
-            // QR Scanner Camera
-            MobileScanner(
-              controller: _controller,
-              onDetect: (barcodeCapture) {
-                final barcode = barcodeCapture.barcodes.first;
-                final String? code = barcode.rawValue;
-                if (code != null) {
-                  _handleQRCode(code);
-                }
-              },
-            ),
-
-            // QR Frame + Animation
-            Center(
-              child: SizedBox(
-                width: 250,
-                height: 250,
-                child: Stack(
-                  children: [
-                    Container(
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Colors.white, width: 3),
-                        borderRadius: BorderRadius.circular(16),
-                        color: Colors.white.withOpacity(0.05),
-                      ),
-                    ),
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: AnimatedBuilder(
-                        animation: _animationController,
-                        builder: (context, child) {
-                          return Transform.translate(
-                            offset: Offset(0, _animationController.value * 220),
-                            child: Container(
-                              height: 2,
-                              margin: const EdgeInsets.symmetric(horizontal: 8),
-                              decoration: BoxDecoration(
-                                color: Colors.lightBlueAccent,
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // Prompt
-            Positioned(
-              bottom: 100,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: Text(
-                  "📸 Align QR within the frame",
-                  style: TextStyle(
-                    color: Colors.white.withOpacity(0.95),
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    shadows: [
-                      Shadow(
-                        blurRadius: 4,
-                        color: Colors.black.withOpacity(0.6),
-                        offset: const Offset(1, 1),
-                      )
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            // Loading overlay
-            if (_isProcessing)
-              Container(
-                color: Colors.black.withOpacity(0.4),
-                child: const Center(
-                  child: CircularProgressIndicator(color: Colors.indigo),
-                ),
-              ),
-          ],
-        ),
+  void _showError(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: Colors.redAccent,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        children: [
+          MobileScanner(
+            controller: _controller,
+            onDetect: (capture) {
+              final List<Barcode> barcodes = capture.barcodes;
+              if (barcodes.isNotEmpty && barcodes.first.rawValue != null) {
+                _handleQRCode(barcodes.first.rawValue!);
+              }
+            },
+          ),
+          
+          // Custom Overlay
+          Container(
+            decoration: ShapeDecoration(
+              shape: QrScannerOverlayShape(
+                borderColor: const Color(0xFFF3FAF8),
+                borderRadius: 20,
+                borderLength: 30,
+                borderWidth: 10,
+                cutOutSize: 250,
+              ),
+            ),
+          ),
+
+          // Scanning Line
+          Center(
+            child: AnimatedBuilder(
+              animation: _animationController,
+              builder: (context, child) {
+                return Container(
+                  width: 230,
+                  height: 2,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    boxShadow: [
+                      BoxShadow(color: Colors.white.withOpacity(0.5), blurRadius: 10, spreadRadius: 2)
+                    ],
+                  ),
+                  transform: Matrix4.translationValues(0, (_animationController.value * 230) - 115, 0),
+                );
+              },
+            ),
+          ),
+
+          // UI Elements
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: Colors.white24,
+                        child: IconButton(
+                          icon: const Icon(Icons.close_rounded, color: Colors.white),
+                          onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const UserHomeScreen())),
+                        ),
+                      ),
+                      const Text(
+                        "Scan Book QR",
+                        style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                      ),
+                      CircleAvatar(
+                        backgroundColor: Colors.white24,
+                        child: IconButton(
+                          icon: ValueListenableBuilder(
+                            valueListenable: _controller.torchState,
+                            builder: (context, state, child) {
+                              return Icon(
+                                state == TorchState.on ? Icons.flash_on_rounded : Icons.flash_off_rounded,
+                                color: Colors.white,
+                              );
+                            },
+                          ),
+                          onPressed: () => _controller.toggleTorch(),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
+                    child: const Text(
+                      "Place the QR code inside the frame to scan",
+                      style: TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
+                  ),
+                  const SizedBox(height: 50),
+                ],
+              ),
+            ),
+          ),
+
+          if (_isProcessing)
+            Container(
+              color: Colors.black54,
+              child: const Center(child: CircularProgressIndicator(color: Colors.white)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class QrScannerOverlayShape extends ShapeBorder {
+  final Color borderColor;
+  final double borderWidth;
+  final double borderRadius;
+  final double borderLength;
+  final double cutOutSize;
+
+  QrScannerOverlayShape({
+    this.borderColor = Colors.white,
+    this.borderWidth = 1.0,
+    this.borderRadius = 0,
+    this.borderLength = 40,
+    this.cutOutSize = 250,
+  });
+
+  @override
+  EdgeInsetsGeometry get dimensions => const EdgeInsets.all(10);
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) => Path();
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) {
+    return Path()..addRect(rect);
+  }
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    final width = rect.width;
+    final height = rect.height;
+    final boxWidth = cutOutSize;
+    final boxHeight = cutOutSize;
+    final left = (width - boxWidth) / 2;
+    final top = (height - boxHeight) / 2;
+
+    final backgroundPaint = Paint()
+      ..color = Colors.black54
+      ..style = PaintingStyle.fill;
+
+    canvas.drawPath(
+      Path.combine(
+        PathOperation.difference,
+        Path()..addRect(rect),
+        Path()..addRRect(RRect.fromRectAndRadius(Rect.fromLTWH(left, top, boxWidth, boxHeight), Radius.circular(borderRadius))),
+      ),
+      backgroundPaint,
+    );
+
+    final borderPaint = Paint()
+      ..color = borderColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = borderWidth;
+
+    final path = Path()
+      // Top Left
+      ..moveTo(left, top + borderLength)
+      ..lineTo(left, top + borderRadius)
+      ..arcToPoint(Offset(left + borderRadius, top), radius: Radius.circular(borderRadius))
+      ..lineTo(left + borderLength, top)
+      // Top Right
+      ..moveTo(left + boxWidth - borderLength, top)
+      ..lineTo(left + boxWidth - borderRadius, top)
+      ..arcToPoint(Offset(left + boxWidth, top + borderRadius), radius: Radius.circular(borderRadius))
+      ..lineTo(left + boxWidth, top + borderLength)
+      // Bottom Right
+      ..moveTo(left + boxWidth, top + boxHeight - borderLength)
+      ..lineTo(left + boxWidth, top + boxHeight - borderRadius)
+      ..arcToPoint(Offset(left + boxWidth - borderRadius, top + boxHeight), radius: Radius.circular(borderRadius))
+      ..lineTo(left + boxWidth - borderLength, top + boxHeight)
+      // Bottom Left
+      ..moveTo(left + borderLength, top + boxHeight)
+      ..lineTo(left + borderRadius, top + boxHeight)
+      ..arcToPoint(Offset(left, top + boxHeight - borderRadius), radius: Radius.circular(borderRadius))
+      ..lineTo(left, top + boxHeight - borderLength);
+
+    canvas.drawPath(path, borderPaint);
+  }
+
+  @override
+  ShapeBorder scale(double t) => QrScannerOverlayShape();
 }

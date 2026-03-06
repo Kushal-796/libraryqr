@@ -1,234 +1,10 @@
-// import 'package:cloud_firestore/cloud_firestore.dart';
-// import 'package:firebase_auth/firebase_auth.dart';
-// import 'package:flutter/material.dart';
-// import 'package:intl/intl.dart';
-// import 'package:libraryqr/widgets/app_drawer.dart';
-// import 'package:libraryqr/screens/penalty_checkout_page.dart';
-//
-// class PenaltyScreen extends StatelessWidget {
-//   const PenaltyScreen({super.key});
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     final userId = FirebaseAuth.instance.currentUser?.uid;
-//
-//     return PopScope(
-//       canPop: false,
-//       onPopInvoked: (didPop) {
-//         if (!didPop) {
-//           Navigator.pushReplacementNamed(context, '/home');
-//         }
-//       },
-//       child: Scaffold(
-//         backgroundColor: const Color(0xFFF3FAF8),
-//         drawer: AppDrawer(onToggleTheme: () {}),
-//         appBar: AppBar(
-//           backgroundColor: Colors.transparent,
-//           elevation: 0,
-//           centerTitle: true,
-//           leading: Builder(
-//             builder: (context) => IconButton(
-//               icon: const Icon(Icons.chevron_right, color: Color(0xFF00253A)),
-//               onPressed: () {
-//                 Scaffold.of(context).openDrawer();
-//               },
-//             ),
-//           ),
-//           title: const Text(
-//             "Penalties",
-//             style: TextStyle(
-//               fontWeight: FontWeight.w600,
-//               color: Color(0xFF00253A),
-//             ),
-//           ),
-//           actions: [
-//             StreamBuilder<QuerySnapshot>(
-//               stream: FirebaseFirestore.instance
-//                   .collection('alerts')
-//                   .where('userId', isEqualTo: userId)
-//                   .where('isRead', isEqualTo: false)
-//                   .snapshots(),
-//               builder: (context, snapshot) {
-//                 final hasUnread = snapshot.hasData && snapshot.data!.docs.isNotEmpty;
-//
-//                 return Stack(
-//                   children: [
-//                     IconButton(
-//                       icon: const Icon(Icons.notifications, color: Color(0xFF00253A)),
-//                       onPressed: () {
-//                         Navigator.pushNamed(context, '/alerts');
-//                       },
-//                     ),
-//                     if (hasUnread)
-//                       const Positioned(
-//                         right: 11,
-//                         top: 11,
-//                         child: CircleAvatar(
-//                           radius: 5,
-//                           backgroundColor: Colors.red,
-//                         ),
-//                       ),
-//                   ],
-//                 );
-//               },
-//             ),
-//           ],
-//         ),
-//         body: Padding(
-//           padding: const EdgeInsets.all(20),
-//           child: StreamBuilder<QuerySnapshot>(
-//             stream: FirebaseFirestore.instance
-//                 .collection('lending_requests')
-//                 .where('userId', isEqualTo: userId)
-//                 .where('penaltyAmount', isGreaterThan: 0)
-//                 .snapshots(),
-//             builder: (context, snapshot) {
-//               if (snapshot.connectionState == ConnectionState.waiting) {
-//                 return const Center(child: CircularProgressIndicator());
-//               }
-//
-//               if (snapshot.hasError) {
-//                 return Center(child: Text("Error: \${snapshot.error}"));
-//               }
-//
-//               final docs = snapshot.data?.docs ?? [];
-//
-//               if (docs.isEmpty) {
-//                 return const Center(
-//                   child: Text(
-//                     "🎉 No active penalties!",
-//                     style: TextStyle(fontSize: 16, color: Colors.grey),
-//                   ),
-//                 );
-//               }
-//
-//               return ListView.builder(
-//                 itemCount: docs.length,
-//                 itemBuilder: (context, index) {
-//                   final data = docs[index].data() as Map<String, dynamic>;
-//                   final timestamp = data['timestamp'] as Timestamp;
-//                   final penaltyAmount = data['penaltyAmount'] ?? 0;
-//                   final lendingRequestId = docs[index].id;
-//                   final formattedTime = DateFormat.yMMMd().add_jm().format(timestamp.toDate());
-//
-//                   return Container(
-//                     margin: const EdgeInsets.symmetric(vertical: 10),
-//                     decoration: BoxDecoration(
-//                       color: Colors.white,
-//                       borderRadius: BorderRadius.circular(16),
-//                       boxShadow: [
-//                         BoxShadow(
-//                           color: Colors.black.withOpacity(0.05),
-//                           blurRadius: 4,
-//                           offset: const Offset(0, 2),
-//                         )
-//                       ],
-//                     ),
-//                     child: Padding(
-//                       padding: const EdgeInsets.all(16),
-//                       child: Row(
-//                         crossAxisAlignment: CrossAxisAlignment.start,
-//                         children: [
-//                           const CircleAvatar(
-//                             radius: 24,
-//                             backgroundColor: Colors.redAccent,
-//                             child: Icon(Icons.warning_amber_rounded, color: Colors.white),
-//                           ),
-//                           const SizedBox(width: 16),
-//                           Expanded(
-//                             child: Column(
-//                               crossAxisAlignment: CrossAxisAlignment.start,
-//                               children: [
-//                                 const Text(
-//                                   'Penalty',
-//                                   style: TextStyle(
-//                                     fontWeight: FontWeight.bold,
-//                                     fontSize: 16,
-//                                     color: Color(0xFF00253A),
-//                                   ),
-//                                 ),
-//                                 const SizedBox(height: 4),
-//                                 Text(
-//                                   "Penalty since: $formattedTime",
-//                                   style: const TextStyle(
-//                                     fontSize: 14,
-//                                     color: Colors.grey,
-//                                   ),
-//                                 ),
-//                               ],
-//                             ),
-//                           ),
-//                           Column(
-//                             crossAxisAlignment: CrossAxisAlignment.end,
-//                             children: [
-//                               Text(
-//                                 "₹$penaltyAmount",
-//                                 style: const TextStyle(
-//                                   fontWeight: FontWeight.bold,
-//                                   fontSize: 18,
-//                                   color: Colors.red,
-//                                 ),
-//                               ),
-//                               const SizedBox(height: 8),
-//                               if (data['isReturnRequest'] == true)
-//                                 data['isPaid'] == true
-//                                     ? ElevatedButton(
-//                                   onPressed: null,
-//                                   style: ElevatedButton.styleFrom(
-//                                     backgroundColor: Colors.grey.shade400,
-//                                     foregroundColor: Colors.white,
-//                                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-//                                     textStyle: const TextStyle(fontSize: 12),
-//                                     shape: RoundedRectangleBorder(
-//                                       borderRadius: BorderRadius.circular(8),
-//                                     ),
-//                                   ),
-//                                   child: const Text("Paid"),
-//                                 )
-//                                     : ElevatedButton(
-//                                   onPressed: () {
-//                                     Navigator.push(
-//                                       context,
-//                                       MaterialPageRoute(
-//                                         builder: (_) => PenaltyCheckoutPage(
-//                                           lendingRequestId: lendingRequestId,
-//                                         ),
-//                                       ),
-//                                     );
-//                                   },
-//                                   style: ElevatedButton.styleFrom(
-//                                     backgroundColor: const Color(0xFF00253A),
-//                                     foregroundColor: Colors.white,
-//                                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-//                                     textStyle: const TextStyle(fontSize: 12),
-//                                     shape: RoundedRectangleBorder(
-//                                       borderRadius: BorderRadius.circular(8),
-//                                     ),
-//                                   ),
-//                                   child: const Text("Pay"),
-//                                 ),
-//                             ],
-//                           ),
-//                         ],
-//                       ),
-//                     ),
-//                   );
-//                 },
-//               );
-//             },
-//           ),
-//         ),
-//       ),
-//     );
-//   }
-// }
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:libraryqr/widgets/app_drawer.dart';
 import 'package:libraryqr/screens/penalty_checkout_page.dart';
+import 'package:libraryqr/screens/user_home_screen.dart';
 
 class PenaltyScreen extends StatelessWidget {
   const PenaltyScreen({super.key});
@@ -237,222 +13,154 @@ class PenaltyScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final userId = FirebaseAuth.instance.currentUser?.uid;
 
-    // Handle case where userId might be null (e.g., user not logged in)
     if (userId == null) {
       return const Scaffold(
-        body: Center(
-          child: Text("Please log in to view your penalties."),
-        ),
+        body: Center(child: Text("Please log in to view your penalties.")),
       );
     }
 
-    return PopScope(
-        canPop: false,
-        onPopInvoked: (didPop) {
-          if (!didPop) {
-            Navigator.pushReplacementNamed(context, '/home');
+    return Scaffold(
+      backgroundColor: const Color(0xFFF3FAF8),
+      drawer: AppDrawer(onToggleTheme: () {}),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF00253A)),
+          onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const UserHomeScreen())),
+        ),
+        title: const Text(
+          "Penalties",
+          style: TextStyle(color: Color(0xFF00253A), fontWeight: FontWeight.w900),
+        ),
+        centerTitle: true,
+      ),
+      body: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance
+            .collection('lending_requests')
+            .where('userId', isEqualTo: userId)
+            .where('penaltyAmount', isGreaterThan: 0)
+            .where('isPaid', isEqualTo: false)
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator(color: Color(0xFF00253A)));
           }
-        },
-        child: Scaffold(
-            backgroundColor: const Color(0xFFF3FAF8),
-            drawer: AppDrawer(onToggleTheme: () {}), // Assuming onToggleTheme is required
-            appBar: AppBar(
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              centerTitle: true,
-              leading: Builder(
-                builder: (context) => IconButton(
-                  icon: const Icon(Icons.chevron_right, color: Color(0xFF00253A)),
-                  onPressed: () {
-                    Scaffold.of(context).openDrawer();
-                  },
-                ),
+
+          if (snapshot.hasError) {
+            return Center(child: Text("Error: ${snapshot.error}"));
+          }
+
+          final docs = snapshot.data?.docs ?? [];
+
+          if (docs.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(color: Colors.green.withOpacity(0.1), shape: BoxShape.circle),
+                    child: const Icon(Icons.verified_rounded, size: 80, color: Colors.green),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    "You're all clear!",
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF00253A)),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text("No active penalties found on your account.", style: TextStyle(color: Colors.grey)),
+                ],
               ),
-              title: const Text(
-                "Penalties",
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF00253A),
+            );
+          }
+
+          return ListView.builder(
+            padding: const EdgeInsets.all(20),
+            physics: const BouncingScrollPhysics(),
+            itemCount: docs.length,
+            itemBuilder: (context, index) {
+              final data = docs[index].data() as Map<String, dynamic>;
+              final timestamp = (data['timestamp'] as Timestamp).toDate();
+              final penaltyAmount = data['penaltyAmount'] ?? 0;
+              final lendingRequestId = docs[index].id;
+              final formattedTime = DateFormat('MMM d, yyyy').format(timestamp);
+              final isReturnRequest = data['isReturnRequest'] == true;
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 10, offset: const Offset(0, 4))
+                  ],
                 ),
-              ),
-              actions: [
-                StreamBuilder<QuerySnapshot>(
-                  stream: FirebaseFirestore.instance
-                      .collection('alerts')
-                      .where('userId', isEqualTo: userId)
-                      .where('isRead', isEqualTo: false)
-                      .snapshots(),
-                  builder: (context, snapshot) {
-                    final hasUnread = snapshot.hasData && snapshot.data!.docs.isNotEmpty;
-
-                    return Stack(
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.notifications, color: Color(0xFF00253A)),
-                          onPressed: () {
-                            Navigator.pushNamed(context, '/alerts');
-                          },
-                        ),
-                        if (hasUnread)
-                          const Positioned(
-                            right: 11,
-                            top: 11,
-                            child: CircleAvatar(
-                              radius: 5,
-                              backgroundColor: Colors.red,
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ],
-            ),
-            body: Padding(
-              padding: const EdgeInsets.all(20),
-              child: StreamBuilder<QuerySnapshot>(
-                stream: FirebaseFirestore.instance
-                    .collection('lending_requests')
-                    .where('userId', isEqualTo: userId)
-                    .where('penaltyAmount', isGreaterThan: 0)
-                    .where('isPaid', isEqualTo: false) // <--- ADDED THIS LINE
-                    .snapshots(),
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-
-                  if (snapshot.hasError) {
-                    // Fixed string interpolation for error message
-                    return Center(child: Text("Error: ${snapshot.error}"));
-                  }
-
-                  final docs = snapshot.data?.docs ?? [];
-
-                  if (docs.isEmpty) {
-                    return const Center(
-                      child: Text(
-                        "🎉 No active penalties!",
-                        style: TextStyle(fontSize: 16, color: Colors.grey),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(color: Colors.red.withOpacity(0.1), shape: BoxShape.circle),
+                        child: const Icon(Icons.priority_high_rounded, color: Colors.redAccent),
                       ),
-                    );
-                  }
-
-                  return ListView.builder(
-                    itemCount: docs.length,
-                    itemBuilder: (context, index) {
-                      final data = docs[index].data() as Map<String, dynamic>;
-                      final timestamp = data['timestamp'] as Timestamp;
-                      final penaltyAmount = data['penaltyAmount'] ?? 0;
-                      final lendingRequestId = docs[index].id;
-                      final formattedTime = DateFormat.yMMMd().add_jm().format(timestamp.toDate());
-
-                      // No need for a complex 'if' condition here because the StreamBuilder already filters.
-                      // The UI logic for the button remains the same, but 'isPaid' will always be false for these items.
-                      // You might still want to check 'isReturnRequest' as that defines whether a "Pay" button makes sense.
-                      final isReturnRequest = data['isReturnRequest'] == true;
-
-
-                      return Container(
-                        margin: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.05),
-                              blurRadius: 4,
-                              offset: const Offset(0, 2),
-                            )
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Overdue Fine',
+                              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Color(0xFF00253A)),
+                            ),
+                            const SizedBox(height: 2),
+                            Text("Accrued on $formattedTime", style: const TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.w500)),
                           ],
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const CircleAvatar(
-                                radius: 24,
-                                backgroundColor: Colors.redAccent,
-                                child: Icon(Icons.warning_amber_rounded, color: Colors.white),
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'Penalty',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 16,
-                                        color: Color(0xFF00253A),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      "Penalty since: $formattedTime",
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        color: Colors.grey,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    "₹$penaltyAmount",
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 18,
-                                      color: Colors.red,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  // Since StreamBuilder already filters for isPaid=false,
-                                  // we only need to decide if we show "Pay" or "N/A"
-                                  if (isReturnRequest) // Only show pay button if it's a return request
-                                    ElevatedButton(
-                                      onPressed: () {
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => PenaltyCheckoutPage(
-                                              lendingRequestId: lendingRequestId,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: const Color(0xFF00253A),
-                                        foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                                        textStyle: const TextStyle(fontSize: 12),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(8),
-                                        ),
-                                      ),
-                                      child: const Text("Pay"),
-                                    )
-                                  else
-                                  // Optionally show something if it's not a return request but still has a penalty
-                                  // (e.g., a "Pending Admin Review" or just hide the button)
-                                    const Text("Pending Admin Action", style: TextStyle(fontSize: 12, color: Colors.grey)),
-                                ],
-                              ),
-                            ],
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            "₹$penaltyAmount",
+                            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Colors.redAccent),
                           ),
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-          ),
-        );
-    }
+                          const SizedBox(height: 8),
+                          if (isReturnRequest)
+                            SizedBox(
+                              height: 32,
+                              child: ElevatedButton(
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => PenaltyCheckoutPage(lendingRequestId: lendingRequestId),
+                                    ),
+                                  );
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF00253A),
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                                ),
+                                child: const Text("Pay Now", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                              ),
+                            )
+                          else
+                            const Text("Pending Action", style: TextStyle(fontSize: 10, color: Colors.grey, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
 }

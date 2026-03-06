@@ -13,7 +13,7 @@ class NotificationBell extends StatelessWidget {
 
     if (userId == null) {
       return IconButton(
-        icon: const Icon(Icons.notifications, color: Colors.black),
+        icon: const Icon(Icons.notifications_none_rounded, color: Color(0xFF00253A), size: 28),
         onPressed: onTap,
       );
     }
@@ -27,27 +27,31 @@ class NotificationBell extends StatelessWidget {
       builder: (context, snapshot) {
         final hasUnread = snapshot.hasData && snapshot.data!.docs.isNotEmpty;
 
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            IconButton(
-              icon: const Icon(Icons.notifications, color: Colors.black),
-              onPressed: onTap,
-            ),
-            if (hasUnread)
-              Positioned(
-                top: 10,
-                right: 10,
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: const BoxDecoration(
-                    color: Colors.red,
-                    shape: BoxShape.circle,
+        return Padding(
+          padding: const EdgeInsets.only(right: 8.0),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.notifications_none_rounded, color: Color(0xFF00253A), size: 28),
+                onPressed: onTap,
+              ),
+              if (hasUnread)
+                Positioned(
+                  right: 12,
+                  top: 12,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Colors.redAccent,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0xFFF3FAF8), width: 1.5),
+                    ),
+                    constraints: const BoxConstraints(minWidth: 10, minHeight: 10),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         );
       },
     );

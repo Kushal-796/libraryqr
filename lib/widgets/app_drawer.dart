@@ -7,7 +7,6 @@ import '../screens/book_list_screen.dart';
 import '../screens/borrowed_books_screen.dart';
 import '../screens/history_screen.dart';
 import '../screens/qr_scanner_screen.dart';
-import '../screens/alerts_screen.dart';
 import '../screens/penalty_screen.dart';
 import '../screens/user_home_screen.dart';
 import '../screens/user_profile.dart';
@@ -17,70 +16,48 @@ class AppDrawer extends StatelessWidget {
   final VoidCallback onToggleTheme;
   const AppDrawer({super.key, required this.onToggleTheme});
 
-  Future<String> getUserName() async {
+  Future<Map<String, dynamic>> getUserData() async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return 'User';
+    if (user == null) return {'name': 'User', 'email': ''};
     final doc = await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
-    return doc.exists ? (doc.data()?['name'] ?? 'User') : 'User';
-  }
-
-  Widget _drawerItem({
-    required BuildContext context,
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-    Color iconColor = const Color(0xFF00253A),
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      child: ListTile(
-        leading: Icon(icon, color: iconColor),
-        title: Text(
-          label,
-          style: const TextStyle(
-            fontWeight: FontWeight.w500,
-            fontSize: 16,
-            color: Color(0xFF00253A),
-          ),
-        ),
-        onTap: onTap,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-        dense: true,
-      ),
-    );
+    return {
+      'name': doc.data()?['name'] ?? 'Reader',
+      'email': user.email ?? '',
+    };
   }
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-    final email = user?.email ?? 'user@example.com';
-
     return Drawer(
       backgroundColor: const Color(0xFFF3FAF8),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.only(topRight: Radius.circular(30), bottomRight: Radius.circular(30)),
+      ),
       child: Column(
         children: [
-          const SizedBox(height: 40), // Top spacing
-          FutureBuilder<String>(
-            future: getUserName(),
+          // Elegant Drawer Header
+          FutureBuilder<Map<String, dynamic>>(
+            future: getUserData(),
             builder: (context, snapshot) {
-              final userName = snapshot.data ?? 'User';
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              final data = snapshot.data ?? {'name': 'Reader', 'email': ''};
+              return Container(
+                padding: const EdgeInsets.fromLTRB(24, 60, 24, 30),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF00253A),
+                  borderRadius: BorderRadius.only(bottomRight: Radius.circular(30)),
+                ),
                 child: Row(
                   children: [
                     GestureDetector(
-                      onTap: () {
-                        Navigator.pop(context);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const UserProfileScreen()),
-                        );
-                      },
-                      child: const CircleAvatar(
-                        radius: 28,
-                        backgroundColor: Color(0xFF00253A),
-                        child: Icon(Icons.person, color: Colors.white),
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UserProfileScreen())),
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                        child: const CircleAvatar(
+                          radius: 30,
+                          backgroundColor: Color(0xFFF3FAF8),
+                          child: Icon(Icons.person_rounded, size: 35, color: Color(0xFF00253A)),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 16),
@@ -89,20 +66,16 @@ class AppDrawer extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            userName,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF00253A),
-                            ),
+                            data['name'],
+                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 4),
                           Text(
-                            email,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: Colors.black54,
-                            ),
+                            data['email'],
+                            style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.7), fontWeight: FontWeight.w500),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ],
                       ),
@@ -112,156 +85,82 @@ class AppDrawer extends StatelessWidget {
               );
             },
           ),
-          const SizedBox(height: 12),
-
-          // Drawer menu items
+          
+          const SizedBox(height: 20),
+          
+          // Menu Items
           Expanded(
             child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
-                _drawerItem(
-                  context: context,
-                  icon: Icons.home,
-                  label: 'Home',
-                  onTap: () => Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(builder: (_) => UserHomeScreen()),
-                  ),
-                ),
-                _drawerItem(
-                  context: context,
-                  icon: Icons.search,
-                  label: 'Explore',
-                  onTap: () => Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(builder: (_) => UserExploreScreen()),
-                  ),
-                ),
-                _drawerItem(
-                  context: context,
-                  icon: Icons.book,
-                  label: 'Available Books',
-                  onTap: () => Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(builder: (_) => BookListScreen()),
-                  ),
-                ),
-                _drawerItem(
-                  context: context,
-                  icon: Icons.qr_code_scanner,
-                  label: 'Scan QR',
-                  onTap: () => Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(builder: (_) => QRScannerScreen()),
-                  ),
-                ),
-                _drawerItem(
-                  context: context,
-                  icon: Icons.bookmark,
-                  label: 'My Borrowed Books',
-                  onTap: () => Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(builder: (_) => BorrowedBooksScreen()),
-                  ),
-                ),
-                // _drawerItem(
-                //   context: context,
-                //   icon: Icons.notifications,
-                //   label: 'Alerts',
-                //   onTap: () => Navigator.pushReplacement(
-                //     context,
-                //     MaterialPageRoute(builder: (_) => AlertsScreen()),
-                //   ),
-                // ),
-                _drawerItem(
-                  context: context,
-                  icon: Icons.attach_money,
-                  label: 'Penalty',
-                  onTap: () => Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(builder: (_) => PenaltyScreen()),
-                  ),
-                ),
-                _drawerItem(
-                  context: context,
-                  icon: Icons.history,
-                  label: 'History',
-                  onTap: () => Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(builder: (_) => HistoryScreen(onToggleTheme: () {  },)),
-                  ),
-                ),
-                _drawerItem(
-                  context: context,
-                  icon: Icons.favorite,
-                  label: 'Wishlist',
-                  onTap: () {
-                    Navigator.of(context).pop(); // Close drawer first
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const UserWishlistScreen()),
-                    );
-                  },
-                ),
+                _buildMenuItem(context, Icons.home_rounded, 'Home', () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const UserHomeScreen()))),
+                _buildMenuItem(context, Icons.explore_rounded, 'Explore', () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const UserExploreScreen()))),
+                _buildMenuItem(context, Icons.book_rounded, 'All Books', () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const BookListScreen()))),
+                _buildMenuItem(context, Icons.qr_code_scanner_rounded, 'Scan QR', () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const QRScannerScreen()))),
+                _buildMenuItem(context, Icons.bookmark_rounded, 'My Borrowings', () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const BorrowedBooksScreen()))),
+                _buildMenuItem(context, Icons.favorite_rounded, 'Wishlist', () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const UserWishlistScreen()))),
+                _buildMenuItem(context, Icons.history_rounded, 'History', () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => HistoryScreen(onToggleTheme: onToggleTheme)))),
+                _buildMenuItem(context, Icons.payments_rounded, 'Penalties', () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PenaltyScreen()))),
               ],
             ),
           ),
 
-          const Divider(thickness: 1, color: Colors.black26),
-
-          // Logout section (flat style)
+          const Divider(indent: 24, endIndent: 24),
+          
+          // Logout
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 30),
             child: ListTile(
-              leading: const Icon(Icons.logout, color: Colors.red),
-              title: const Text(
-                'Logout',
-                style: TextStyle(
-                  color: Colors.red,
-                  fontWeight: FontWeight.w500,
-                ),
+              onTap: () => _showLogoutDialog(context),
+              leading: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(color: Colors.red.withOpacity(0.1), shape: BoxShape.circle),
+                child: const Icon(Icons.logout_rounded, color: Colors.redAccent),
               ),
-              onTap: () async {
-                final confirm = await showDialog<bool>(
-                  context: context,
-                  builder: (context) => AlertDialog(
-                    backgroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    title: const Text(
-                      'Confirm Logout',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF00253A),
-                      ),
-                    ),
-                    content: const Text(
-                      'Are you sure you want to logout?',
-                      style: TextStyle(color: Colors.black87),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context, false),
-                        child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
-                      ),
-                      TextButton(
-                        onPressed: () => Navigator.pop(context, true),
-                        child: const Text('Logout', style: TextStyle(color: Colors.red)),
-                      ),
-                    ],
-                  ),
-                );
-
-                if (confirm == true) {
-                  await FirebaseAuth.instance.signOut();
-                  Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
-                }
-              },
+              title: const Text('Sign Out', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
             ),
           ),
-          const SizedBox(height: 20),
         ],
       ),
     );
+  }
+
+  Widget _buildMenuItem(BuildContext context, IconData icon, String label, VoidCallback onTap) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        onTap: onTap,
+        leading: Icon(icon, color: const Color(0xFF00253A), size: 24),
+        title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF00253A), fontSize: 15)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+        hoverColor: const Color(0xFF00253A).withOpacity(0.05),
+      ),
+    );
+  }
+
+  void _showLogoutDialog(BuildContext context) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text("Sign Out", style: TextStyle(fontWeight: FontWeight.bold)),
+        content: const Text("Ready to leave Gen-Lib?"),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Not yet", style: TextStyle(color: Colors.grey))),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Yes, Log Out", style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await FirebaseAuth.instance.signOut();
+      if (context.mounted) {
+        Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+      }
+    }
   }
 }

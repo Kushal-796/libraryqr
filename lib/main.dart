@@ -8,7 +8,7 @@ import 'screens/login_screen.dart';
 import 'screens/user_book_list_screen.dart';
 import 'screens/book_list_screen.dart';
 import 'screens/user_home_screen.dart';
-import 'screens/admin_available_books_screen.dart'; // Admin screen
+import 'screens/admin_available_books_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,15 +20,12 @@ class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
   Widget _getHomeScreen(User? user) {
-    if (user == null) {
-      return const LoginScreen(); // No session
-    }
-
+    if (user == null) return const LoginScreen();
+    // Admin Check
     if (user.email == 'kushal23241a05c7@grietcollege.com') {
-      return const AdminAvailableBooksScreen(); // Admin
+      return const AdminAvailableBooksScreen();
     }
-
-    return const UserHomeScreen(); // Regular user
+    return const UserHomeScreen();
   }
 
   @override
@@ -37,32 +34,38 @@ class MyApp extends StatelessWidget {
       title: 'Gen-Lib',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
+        useMaterial3: true,
         scaffoldBackgroundColor: const Color(0xFFF3FAF8),
         primaryColor: const Color(0xFF00253A),
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF00253A),
+          primary: const Color(0xFF00253A),
+          secondary: Colors.blueAccent,
           brightness: Brightness.light,
         ),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.transparent,
           centerTitle: true,
           elevation: 0,
+          backgroundColor: Colors.transparent,
           titleTextStyle: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
             color: Color(0xFF00253A),
           ),
           iconTheme: IconThemeData(color: Color(0xFF00253A)),
         ),
-        textTheme: const TextTheme(
-          bodyMedium: TextStyle(color: Colors.black87),
-        ),
-        fontFamily: 'Roboto',
-        // Removed `margin` from CardTheme to fix error
-        cardTheme: const CardThemeData(
+        cardTheme: CardThemeData(
           color: Colors.white,
-          elevation: 4,
-          shadowColor: Colors.black12,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+        ),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+            elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+          ),
         ),
       ),
       routes: {
@@ -75,15 +78,13 @@ class MyApp extends StatelessWidget {
         '/bookList': (_) => const BookListScreen(),
         '/alerts': (_) => const AlertsScreen(),
         '/wishlist': (_) => const UserWishlistScreen(),
-
       },
       home: StreamBuilder<User?>(
         stream: FirebaseAuth.instance.authStateChanges(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Scaffold(
-              backgroundColor: Color(0xFFF3FAF8),
-              body: Center(child: CircularProgressIndicator()),
+              body: Center(child: CircularProgressIndicator(color: Color(0xFF00253A))),
             );
           }
           return _getHomeScreen(snapshot.data);

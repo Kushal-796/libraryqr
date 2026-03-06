@@ -19,6 +19,7 @@ class _BorrowedBooksScreenState extends State<BorrowedBooksScreen> {
       final userId = user?.uid;
       if (userId == null) throw Exception("User not logged in");
 
+      // Check for unpaid penalties for this specific book
       final penaltySnapshot = await FirebaseFirestore.instance
           .collection('penalties')
           .where('userId', isEqualTo: userId)
@@ -39,16 +40,21 @@ class _BorrowedBooksScreenState extends State<BorrowedBooksScreen> {
         if (penaltyId != null) 'penaltyId': penaltyId,
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Return request sent successfully.')),
-      );
-
-      setState(() {}); // Refresh UI
+      _showSnackBar('Return request sent successfully!', isSuccess: true);
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e')),
-      );
+      _showSnackBar('Error: $e');
     }
+  }
+
+  void _showSnackBar(String msg, {bool isSuccess = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: isSuccess ? const Color(0xFF00253A) : Colors.redAccent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
   }
 
   int _getSortPriority(Map<String, dynamic> data) {
@@ -62,196 +68,154 @@ class _BorrowedBooksScreenState extends State<BorrowedBooksScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      onPopInvoked: (didPop) {
-        if (!didPop) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const UserHomeScreen()),
-          );
-        }
-      },
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF3FAF8),
-        drawer: AppDrawer(onToggleTheme: () {}),
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          centerTitle: true,
-          leading: Builder(
-            builder: (context) => IconButton(
-              icon: const Icon(Icons.chevron_right, color: Color(0xFF00253A)),
-              onPressed: () {
-                Scaffold.of(context).openDrawer();
-              },
-            ),
-          ),
-          title: const Text(
-            "My Borrowed Books",
-            style: TextStyle(
-              color: Color(0xFF00253A),
-              fontSize: 24,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          actions: [
-            StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('alerts')
-                  .where('userId', isEqualTo: user?.uid)
-                  .where('isRead', isEqualTo: false)
-                  .snapshots(),
-              builder: (context, snapshot) {
-                final hasUnread = snapshot.hasData && snapshot.data!.docs.isNotEmpty;
-                return Stack(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.notifications, color: Color(0xFF00253A)),
-                      onPressed: () {
-                        Navigator.pushNamed(context, '/alerts');
-                      },
-                    ),
-                    if (hasUnread)
-                      const Positioned(
-                        right: 10,
-                        top: 10,
-                        child: CircleAvatar(
-                          radius: 5,
-                          backgroundColor: Colors.red,
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-          ],
+    return Scaffold(
+      backgroundColor: const Color(0xFFF3FAF8),
+      drawer: AppDrawer(onToggleTheme: () {}),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF00253A)),
+          onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const UserHomeScreen())),
         ),
-        body: StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance
-              .collection('lending_requests')
-              .where('userId', isEqualTo: user?.uid)
-              .where('status', isEqualTo: 'approved')
-              .snapshots(),
-          builder: (context, snapshot) {
-            if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-
-            final requests = snapshot.data!.docs.where((doc) {
-              final data = doc.data() as Map<String, dynamic>;
-              return data['isReturned'] != true;
-            }).toList();
-
-            if (requests.isEmpty) {
-              return const Center(
-                child: Text(
-                  '📚 No borrowed books found.',
-                  style: TextStyle(fontSize: 16, color: Colors.grey),
-                ),
-              );
-            }
-
-            requests.sort((a, b) {
-              final aData = a.data() as Map<String, dynamic>;
-              final bData = b.data() as Map<String, dynamic>;
-              return _getSortPriority(aData).compareTo(_getSortPriority(bData));
-            });
-
-            return ListView.builder(
-              padding: const EdgeInsets.all(20),
-              itemCount: requests.length,
-              itemBuilder: (context, index) {
-                final data = requests[index].data() as Map<String, dynamic>;
-                final lendingRequestId = requests[index].id;
-                final bookId = data['bookId'];
-                final isReturnRequested = data['isReturnRequest'] == true;
-                final returnStatus = data['returnRequestStatus'];
-                final canRequestReturn = !isReturnRequested || returnStatus == 'rejected';
-
-                return FutureBuilder<DocumentSnapshot>(
-                  future: FirebaseFirestore.instance.collection('books').doc(bookId).get(),
-                  builder: (context, snapshot) {
-                    if (!snapshot.hasData || !snapshot.data!.exists) return const SizedBox.shrink();
-
-                    final bookData = snapshot.data!.data() as Map<String, dynamic>;
-                    final title = bookData['title'] ?? 'Untitled';
-                    final author = bookData['author'] ?? 'Unknown';
-                    final imageUrl = bookData['imageUrl'] ?? '';
-
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 20),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.05),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.all(12),
-                        leading: ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: imageUrl.isNotEmpty
-                              ? Image.network(
-                            imageUrl,
-                            width: 60,
-                            height: 80,
-                            fit: BoxFit.cover,
-                          )
-                              : Container(
-                            width: 60,
-                            height: 80,
-                            color: Colors.grey[300],
-                            child: const Icon(Icons.menu_book, color: Colors.grey),
-                          ),
-                        ),
-                        title: Text(
-                          title,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF00253A),
-                          ),
-                        ),
-                        subtitle: Text(
-                          'by $author',
-                          style: const TextStyle(fontSize: 13, color: Colors.grey),
-                        ),
-                        trailing: ElevatedButton(
-                          onPressed: canRequestReturn
-                              ? () => _sendReturnRequest(lendingRequestId, bookId)
-                              : null,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: canRequestReturn ? const Color(0xFF00253A) : Colors.grey,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          child: Text(
-                            !isReturnRequested
-                                ? 'Return'
-                                : returnStatus == 'pending'
-                                ? 'Request Sent'
-                                : returnStatus == 'rejected'
-                                ? 'Retry Return'
-                                : 'Returned',
-                            style: const TextStyle(fontSize: 13),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                );
-              },
-            );
-          },
+        title: const Text(
+          "Borrowed Books",
+          style: TextStyle(color: Color(0xFF00253A), fontWeight: FontWeight.w900),
         ),
+        centerTitle: true,
       ),
+      body: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance
+            .collection('lending_requests')
+            .where('userId', isEqualTo: user?.uid)
+            .where('status', isEqualTo: 'approved')
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator(color: Color(0xFF00253A)));
+          }
+
+          final requests = snapshot.data?.docs.where((doc) {
+            final data = doc.data() as Map<String, dynamic>;
+            return data['isReturned'] != true;
+          }).toList() ?? [];
+
+          if (requests.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.library_books_rounded, size: 80, color: Colors.grey[300]),
+                  const SizedBox(height: 16),
+                  const Text("No active borrowings found", style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+                ],
+              ),
+            );
+          }
+
+          requests.sort((a, b) {
+            final aData = a.data() as Map<String, dynamic>;
+            final bData = b.data() as Map<String, dynamic>;
+            return _getSortPriority(aData).compareTo(_getSortPriority(bData));
+          });
+
+          return ListView.builder(
+            padding: const EdgeInsets.all(20),
+            physics: const BouncingScrollPhysics(),
+            itemCount: requests.length,
+            itemBuilder: (context, index) {
+              final data = requests[index].data() as Map<String, dynamic>;
+              return _buildBorrowedItem(requests[index].id, data);
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildBorrowedItem(String requestId, Map<String, dynamic> data) {
+    final bookId = data['bookId'];
+    final isReturnRequested = data['isReturnRequest'] == true;
+    final returnStatus = data['returnRequestStatus'];
+    final canRequestReturn = !isReturnRequested || returnStatus == 'rejected';
+
+    return FutureBuilder<DocumentSnapshot>(
+      future: FirebaseFirestore.instance.collection('books').doc(bookId).get(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData || !snapshot.data!.exists) return const SizedBox.shrink();
+
+        final bookData = snapshot.data!.data() as Map<String, dynamic>;
+        final title = bookData['title'] ?? 'Untitled';
+        final author = bookData['author'] ?? 'Unknown';
+        final imageUrl = bookData['imageUrl'] as String?;
+
+        return Container(
+          margin: const EdgeInsets.only(bottom: 20),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 10, offset: const Offset(0, 4))
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(15),
+                  child: imageUrl != null && imageUrl.isNotEmpty
+                      ? Image.network(imageUrl, width: 70, height: 100, fit: BoxFit.cover)
+                      : Container(width: 70, height: 100, color: Colors.grey[200], child: const Icon(Icons.book, color: Colors.grey)),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Color(0xFF00253A))),
+                      const SizedBox(height: 4),
+                      Text("by $author", style: const TextStyle(fontSize: 14, color: Colors.black54)),
+                      const SizedBox(height: 12),
+                      _buildStatusChip(isReturnRequested, returnStatus),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (canRequestReturn)
+                  IconButton(
+                    onPressed: () => _sendReturnRequest(requestId, bookId),
+                    icon: const Icon(Icons.keyboard_return_rounded, color: Color(0xFF00253A)),
+                    tooltip: "Return Book",
+                  )
+                else
+                  const Icon(Icons.hourglass_empty_rounded, color: Colors.orangeAccent),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildStatusChip(bool isRequested, String? status) {
+    Color color = Colors.blueAccent;
+    String label = "Borrowed";
+
+    if (isRequested) {
+      if (status == 'pending') {
+        color = Colors.orangeAccent;
+        label = "Return Pending";
+      } else if (status == 'rejected') {
+        color = Colors.redAccent;
+        label = "Return Rejected";
+      }
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(20)),
+      child: Text(label, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 11)),
     );
   }
 }
